@@ -156,6 +156,32 @@ def test_read_only_persistent_cache_keeps_misses_in_memory(tmp_path, monkeypatch
     assert not (tmp_path / f"{cache._key_to_hash(('miss',))}.o").exists()
 
 
+def test_cache_dir_without_flock_keeps_misses_in_memory(tmp_path, monkeypatch):
+    """A file system that does not implement flock (e.g. Lustre mounted with noflock) is an
+    unusable cache, not a lock held by another process."""
+
+    def unsupported_flock(fd, operation):
+        raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))
+
+    monkeypatch.setattr(cache_utils.JITPersistentCache, "LOCK_TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setattr(cache_utils.fcntl, "flock", unsupported_flock)
+
+    cache = cache_utils.JITPersistentCache(tmp_path)
+    assert ("miss",) not in cache
+    assert cache.get(("miss",)) is None
+    fn = object()
+    cache[("miss",)] = fn
+    assert cache[("miss",)] is fn
+
+
+def test_file_lock_times_out_on_contention(tmp_path):
+    lock_path = tmp_path / "entry.lock"
+    with cache_utils.FileLock(lock_path, exclusive=True):
+        with pytest.raises(RuntimeError, match="Timed out"):
+            with cache_utils.FileLock(lock_path, exclusive=False, timeout=0.2):
+                pass
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="retry helper requires CUDA")
 def test_retry_on_oom_preserves_persistent_cache(tmp_path, monkeypatch):
     from test_flash_attn import retry_on_oom

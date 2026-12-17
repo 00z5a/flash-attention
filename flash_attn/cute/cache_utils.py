@@ -141,8 +141,13 @@ class FileLock:
                 fcntl.flock(self._fd, lock_type | fcntl.LOCK_NB)
                 acquired = True
                 break
-            except OSError:
+            except BlockingIOError:
                 time.sleep(0.1)
+            except OSError:
+                # Not contention: e.g. a file system without flock support (ENOSYS, ENOTSUP).
+                os.close(self._fd)
+                self._fd = None
+                raise
         if not acquired:
             os.close(self._fd)
             self._fd = None
