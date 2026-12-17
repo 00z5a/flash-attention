@@ -143,6 +143,10 @@ def test_read_only_persistent_cache_keeps_misses_in_memory(tmp_path, monkeypatch
     cache_utils.JITPersistentCache(tmp_path)[("hit",)] = Good()
     monkeypatch.setattr(os, "open", read_only_open)
 
+    # The backward looks its kernel up with get(), the other kernels with `in`.
+    assert cache_utils.JITPersistentCache(tmp_path).get(("hit",)) is not None
+    assert cache_utils.JITPersistentCache(tmp_path).get(("miss",)) is None
+
     cache = cache_utils.JITPersistentCache(tmp_path)
     assert ("hit",) in cache
     assert ("miss",) not in cache

@@ -218,7 +218,8 @@ class JITPersistentCache(JITCache):
 
     def get(self, key: CompileKeyType) -> CallableFunction | None:
         fn = JITCache.get(self, key)
-        if fn is None and self._try_load_from_storage(key):
+        # `in` rather than _try_load_from_storage: an unusable cache directory is a miss.
+        if fn is None and key in self:
             fn = self.cache[key]
         return fn
 
